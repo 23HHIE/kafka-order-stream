@@ -52,10 +52,11 @@ jobs:
         run: docker compose up -d --build
       - name: Wait for Kafka to be ready
         run: |
-          for i in {1..30}; do
-            docker compose exec kafka kafka-topics.sh --bootstrap-server localhost:9092 --list \
-              && echo "Kafka ready" && break \
-              || ([ $i -eq 30 ] && echo "Kafka never became ready" && exit 1 || sleep 2)
+          for i in $(seq 1 30); do
+            docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list \
+              && echo "Kafka ready" && break
+            if [ "$i" -eq 30 ]; then echo "Kafka never became ready" && exit 1; fi
+            sleep 3
           done
       - name: Wait for analytics-consumer to be healthy
         run: |
