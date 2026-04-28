@@ -1,92 +1,46 @@
-# Real-time E-commerce Analytics Platform
+# E-commerce Analytics Platform
 
-A full-stack portfolio project that streams e-commerce events through Apache Kafka and displays live analytics on a React dashboard.
+Streams order, inventory, and payment events through Kafka and shows them on a live dashboard. Built to understand how Kafka fits into a real backend, not just as a message queue but as the thing that lets multiple consumers process the same event independently.
 
-**Stack:** Java 21 · Spring Boot 3 · Apache Kafka (KRaft) · PostgreSQL 16 · React + Vite · Docker Compose · GitHub Actions
-
-![dashboard screenshot placeholder](docs/screenshot.png)
+Stack: Java 21, Spring Boot 3, Kafka (KRaft), PostgreSQL, React + Vite, Docker Compose, GitHub Actions
 
 ---
 
-## What It Does
+## How it works
 
-A simulated e-commerce backend continuously publishes order, inventory, and payment events to Kafka. A consumer service processes those events in real time — persisting them to PostgreSQL and pushing live updates to the browser over WebSocket.
+`event-producer` runs scheduled simulators that publish events to three Kafka topics every second. `analytics-consumer` has three consumer groups reading those same topics:
 
-The dashboard refreshes automatically as events arrive, showing order volume, current inventory levels, and payment success rate.
+- **analytics-group** writes events to PostgreSQL
+- **websocket-group** pushes events to the browser in real time via STOMP/WebSocket
+- **dlt-group** handles messages that failed processing after retries
 
----
-
-## Architecture
+The React dashboard connects over WebSocket and updates automatically as events come in.
 
 ```
-event-producer (port 8080)
-  └─ Simulators publish to Kafka every ~1s
-       │
-       ▼
-  Kafka (KRaft, no Zookeeper)
-  ├── order-events      (3 partitions)
-  ├── inventory-events  (3 partitions)
-  ├── payment-events    (3 partitions)
-  └── order-events-dlt  (dead letter topic)
-       │
-       ▼
-analytics-consumer (port 8081)
-  ├── Group A (analytics-group)  → saves to PostgreSQL
-  ├── Group B (websocket-group)  → pushes to React via WebSocket
-  └── Group C (dlt-group)        → logs dead letter events
-       │
-       ▼
-React frontend (port 5173)
-  ├── Live updates via STOMP over SockJS WebSocket
-  └── Historical data via REST API
+event-producer
+    |
+    └── publishes to Kafka
+            |
+            ├── analytics-group  →  PostgreSQL
+            ├── websocket-group  →  browser (WebSocket)
+            └── dlt-group        →  dead letter topic handler
+                                         |
+                                    React dashboard
 ```
 
-The three consumer groups read the same topics independently. Adding or changing one group does not affect the others — this is the core value of Kafka's consumer group model.
+The reason this uses Kafka instead of writing directly to the database: the producer doesn't need to know what happens downstream. The two consumers (db + websocket) are completely independent — adding a third one later doesn't touch the producer at all.
 
 ---
 
-## Key Design Decisions
+## Dead letter topic
 
-**Why Kafka instead of a direct database write?**
-The producer service has no knowledge of who consumes its events. Today there are two consumers (database + WebSocket); adding a third (e.g. email alerts) requires no changes to the producer.
-
-**Dead Letter Topic (DLT)**
-`@RetryableTopic` on each `@KafkaListener` retries failed events up to 3 times with exponential backoff (1s → 2s → 4s). Events that still fail after all retries are routed to `order-events-dlt` for inspection instead of being silently dropped.
-
-**Partition key strategy**
-`orderId` is used as the Kafka message key. This guarantees that all events for the same order always land on the same partition and are consumed in order.
-
-**Type-safe deserialization across services**
-Both services use `spring.json.type.mapping` to map short names (`order`, `inventory`, `payment`) to their respective model classes. The producer and consumer can have separate model packages without sharing code.
+Each `@KafkaListener` uses `@RetryableTopic` with exponential backoff (3 attempts: 1s, 2s, 4s). If a message still fails after all retries, it goes to `order-events-dlt` instead of being dropped. The dlt-group consumer picks it up and logs it. This is the part I found most useful to understand — in production you'd want failed events somewhere inspectable, not just gone.
 
 ---
 
-## Project Structure
+## Running it
 
-```
-ecommerce-analytics-platform/
-├── event-producer/          # Spring Boot — Kafka producer + REST API
-│   └── src/
-│       ├── simulator/       # @Scheduled event generators
-│       └── controller/      # POST /api/events/{type} for manual testing
-├── analytics-consumer/      # Spring Boot — Kafka consumer + WebSocket + REST
-│   └── src/
-│       ├── consumer/        # AnalyticsConsumer, WebSocketConsumer, DltConsumer
-│       ├── entity/          # JPA entities
-│       └── controller/      # GET /api/analytics/* endpoints
-├── frontend/                # React + Vite dashboard
-│   └── src/
-│       ├── hooks/           # useWebSocket (STOMP client)
-│       └── components/      # OrderVolumeCard, InventoryCard, PaymentRateCard
-├── docker-compose.yml       # Kafka + PostgreSQL + both services + frontend
-└── .github/workflows/ci.yml # GitHub Actions CI
-```
-
----
-
-## Running Locally
-
-**Prerequisites:** Docker Desktop
+Requires Docker Desktop.
 
 ```bash
 git clone https://github.com/<your-username>/ecommerce-analytics-platform.git
@@ -94,64 +48,16 @@ cd ecommerce-analytics-platform
 docker compose up --build
 ```
 
-Wait about 30 seconds for Kafka to become healthy, then open:
+Kafka takes about 30 seconds to become healthy, then:
 
-| URL | Service |
-|-----|---------|
-| http://localhost:5173 | React dashboard |
-| http://localhost:8080 | Event producer API |
-| http://localhost:8081 | Analytics consumer API |
+- http://localhost:5173 — dashboard
+- http://localhost:8080 — event producer
+- http://localhost:8081 — analytics consumer
 
-The dashboard will start updating automatically as the simulators publish events.
-
-**Manually trigger an event:**
-```bash
-curl -X POST http://localhost:8080/api/events/order \
-  -H "Content-Type: application/json" \
-  -d '{"orderId":"test-001","customerId":"cust-1","product":"Laptop Pro 15","quantity":2,"totalAmount":2999.99}'
-```
-
-**Stop everything:**
-```bash
-docker compose down -v
-```
+To stop: `docker compose down -v`
 
 ---
 
-## CI/CD
+## CI
 
-GitHub Actions runs on every push to `main`:
-
-1. **Unit tests** — event-producer Maven tests
-2. **Integration tests** — analytics-consumer with `@EmbeddedKafka` and H2 (no external dependencies)
-3. **E2E smoke test** — spins up the full Docker Compose stack, waits for Kafka health check, sends a test event, and verifies the consumer logs a response
-
----
-
-## API Reference
-
-**Event Producer** (`localhost:8080`)
-
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/events/order` | Publish a single order event |
-| POST | `/api/events/inventory` | Publish a single inventory event |
-| POST | `/api/events/payment` | Publish a single payment event |
-
-**Analytics Consumer** (`localhost:8081`)
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/analytics/orders` | All stored order analytics |
-| GET | `/api/analytics/inventory` | Latest inventory snapshots |
-| GET | `/api/analytics/payments` | All stored payment analytics |
-
----
-
-## What I Learned
-
-- How Kafka consumer groups enable independent processing of the same event stream
-- Why dead letter topics matter for production reliability (vs. silently dropping failed messages)
-- How `@RetryableTopic` with exponential backoff reduces transient failure noise
-- How to wire STOMP over SockJS for real-time browser updates from a Kafka consumer
-- The difference between `auto-offset-reset: earliest` for catching up on backlog vs. live-only consumption
+GitHub Actions runs three jobs on push to main: unit tests for the producer, integration tests for the consumer (uses `@EmbeddedKafka` + H2, no external services needed), and a Docker Compose smoke test that starts the full stack and checks the consumer receives a test event.
