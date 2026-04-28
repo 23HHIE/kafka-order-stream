@@ -1,4 +1,4 @@
-# E-commerce Analytics Platform
+# kafka-order-stream
 
 Streams order, inventory, and payment events through Kafka and shows them on a live dashboard. Built to understand how Kafka fits into a real backend, not just as a message queue but as the thing that lets multiple consumers process the same event independently.
 
@@ -43,8 +43,8 @@ Each `@KafkaListener` uses `@RetryableTopic` with exponential backoff (3 attempt
 Requires Docker Desktop.
 
 ```bash
-git clone https://github.com/<your-username>/ecommerce-analytics-platform.git
-cd ecommerce-analytics-platform
+git clone https://github.com/<your-username>/kafka-order-stream.git
+cd kafka-order-stream
 docker compose up --build
 ```
 
