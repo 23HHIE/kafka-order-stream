@@ -28,8 +28,10 @@ import static org.awaitility.Awaitility.await;
     "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
     "spring.kafka.consumer.auto-offset-reset=earliest",
     "spring.kafka.producer.value-serializer=org.springframework.kafka.support.serializer.JsonSerializer",
+    "spring.kafka.producer.properties.spring.json.type.mapping=order:com.example.consumer.model.OrderEvent",
     "spring.kafka.consumer.value-deserializer=org.springframework.kafka.support.serializer.JsonDeserializer",
-    "spring.kafka.consumer.properties.spring.json.value.default.type=com.example.consumer.model.OrderEvent",
+    "spring.kafka.consumer.properties.spring.json.trusted.packages=com.example.consumer.model",
+    "spring.kafka.consumer.properties.spring.json.type.mapping=order:com.example.consumer.model.OrderEvent",
     "spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1",
     "spring.datasource.driver-class-name=org.h2.Driver",
     "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect"

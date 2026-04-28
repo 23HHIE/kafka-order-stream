@@ -8,4 +8,7 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       properties:
-        spring.json.add.type.headers: false
+        spring.json.type.mapping: >
+          order:com.example.producer.model.OrderEvent,
+          inventory:com.example.producer.model.InventoryEvent,
+          payment:com.example.producer.model.PaymentEvent
