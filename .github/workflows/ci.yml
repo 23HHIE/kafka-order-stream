@@ -1,0 +1,73 @@
+# .github/workflows/ci.yml
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-event-producer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+          cache: maven
+      - name: Run event-producer tests
+        working-directory: event-producer
+        run: ./mvnw test
+
+  test-analytics-consumer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+          cache: maven
+      - name: Run analytics-consumer integration tests
+        working-directory: analytics-consumer
+        run: ./mvnw test
+
+  e2e-docker:
+    runs-on: ubuntu-latest
+    needs: [test-event-producer, test-analytics-consumer]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+          cache: maven
+      - name: Build Spring Boot jars
+        run: |
+          cd event-producer && ./mvnw clean package -DskipTests
+          cd ../analytics-consumer && ./mvnw clean package -DskipTests
+      - name: Start services
+        run: docker compose up -d --build
+      - name: Wait for Kafka to be ready
+        run: |
+          for i in {1..30}; do
+            docker compose exec kafka kafka-topics.sh --bootstrap-server localhost:9092 --list \
+              && echo "Kafka ready" && break || sleep 2
+          done
+      - name: Wait for analytics-consumer to be healthy
+        run: |
+          for i in {1..20}; do
+            curl -sf http://localhost:8081/api/dashboard/orders/count && break || sleep 3
+          done
+      - name: Trigger test event and assert delivery
+        run: |
+          curl -sf -X POST http://localhost:8080/api/events/order
+          sleep 5
+          COUNT=$(curl -sf http://localhost:8081/api/dashboard/orders/count | python3 -c "import sys,json; print(json.load(sys.stdin)['count'])")
+          echo "Order count: $COUNT"
+          [ "$COUNT" -gt "0" ] || (echo "FAIL: no orders in database" && exit 1)
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
