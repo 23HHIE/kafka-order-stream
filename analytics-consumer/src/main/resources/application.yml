@@ -18,8 +18,5 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
       properties:
         spring.json.trusted.packages: "com.example.consumer.model,com.example.producer.model"
-        spring.json.type.mapping: >
-          order:com.example.consumer.model.OrderEvent,
-          inventory:com.example.consumer.model.InventoryEvent,
-          payment:com.example.consumer.model.PaymentEvent
+        spring.json.type.mapping: "order:com.example.consumer.model.OrderEvent,inventory:com.example.consumer.model.InventoryEvent,payment:com.example.consumer.model.PaymentEvent"
       auto-offset-reset: earliest
