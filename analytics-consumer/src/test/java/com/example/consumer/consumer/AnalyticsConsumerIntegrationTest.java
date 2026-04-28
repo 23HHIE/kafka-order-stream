@@ -1,5 +1,6 @@
 package com.example.consumer.consumer;
 
+import com.example.consumer.entity.OrderAnalytics;
 import com.example.consumer.model.OrderEvent;
 import com.example.consumer.repository.OrderAnalyticsRepository;
 import org.junit.jupiter.api.Test;
@@ -54,8 +55,11 @@ class AnalyticsConsumerIntegrationTest {
 
         kafkaTemplate.send("order-events", event.getOrderId(), event);
 
-        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() ->
-            assertThat(orderAnalyticsRepository.count()).isGreaterThan(0)
-        );
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
+            assertThat(orderAnalyticsRepository.count()).isGreaterThan(0);
+            OrderAnalytics saved = orderAnalyticsRepository.findAll().get(0);
+            assertThat(saved.getOrderId()).isEqualTo(event.getOrderId());
+            assertThat(saved.getProduct()).isEqualTo("Laptop Pro 15");
+        });
     }
 }

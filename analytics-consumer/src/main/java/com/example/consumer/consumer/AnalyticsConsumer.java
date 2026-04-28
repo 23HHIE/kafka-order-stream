@@ -45,6 +45,11 @@ public class AnalyticsConsumer {
         orderRepo.save(record);
     }
 
+    @RetryableTopic(
+        attempts = "3",
+        backoff = @Backoff(delay = 1000, multiplier = 2),
+        dltTopicSuffix = "-dlt"
+    )
     @KafkaListener(topics = "inventory-events", groupId = "analytics-group")
     public void consumeInventoryEvent(InventoryEvent event) {
         log.info("Analytics: received inventory event productId={}", event.getProductId());
@@ -57,6 +62,11 @@ public class AnalyticsConsumer {
         inventoryRepo.save(snapshot);
     }
 
+    @RetryableTopic(
+        attempts = "3",
+        backoff = @Backoff(delay = 1000, multiplier = 2),
+        dltTopicSuffix = "-dlt"
+    )
     @KafkaListener(topics = "payment-events", groupId = "analytics-group")
     public void consumePaymentEvent(PaymentEvent event) {
         log.info("Analytics: received payment event paymentId={}", event.getPaymentId());

@@ -3,10 +3,10 @@ import { OrderVolumeCard } from "./components/OrderVolumeCard";
 import { InventoryCard } from "./components/InventoryCard";
 import { PaymentRateCard } from "./components/PaymentRateCard";
 
+const WS_URL = import.meta.env.VITE_WS_URL || "http://localhost:8081/ws";
+
 export default function App() {
-  const { orders, inventory, payments } = useWebSocket(
-    "http://localhost:8081/ws"
-  );
+  const { orders, inventory, payments } = useWebSocket(WS_URL);
 
   return (
     <div className="min-h-screen bg-gray-100 p-8">

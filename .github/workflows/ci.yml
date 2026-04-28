@@ -54,12 +54,14 @@ jobs:
         run: |
           for i in {1..30}; do
             docker compose exec kafka kafka-topics.sh --bootstrap-server localhost:9092 --list \
-              && echo "Kafka ready" && break || sleep 2
+              && echo "Kafka ready" && break \
+              || ([ $i -eq 30 ] && echo "Kafka never became ready" && exit 1 || sleep 2)
           done
       - name: Wait for analytics-consumer to be healthy
         run: |
           for i in {1..20}; do
-            curl -sf http://localhost:8081/api/dashboard/orders/count && break || sleep 3
+            curl -sf http://localhost:8081/api/dashboard/orders/count && break \
+              || ([ $i -eq 20 ] && echo "analytics-consumer never became ready" && exit 1 || sleep 3)
           done
       - name: Trigger test event and assert delivery
         run: |
